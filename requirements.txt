@@ -1,0 +1,8 @@
+pandas>=2.2.0
+numpy
+scipy
+scikit-learn>=1.4
+joblib
+matplotlib
+streamlit>=1.40
+requests>=2.32

@@ -1,0 +1,66 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  html, body { margin: 0; padding: 0; background: transparent; }
+  #m { border-radius: 10px; border: 1px solid #d5dce5; box-sizing: border-box; }
+  .leaflet-tile-pane { filter: grayscale(.75) brightness(1.04) contrast(.95); }
+  .legend { background: #fff; padding: 6px 10px; border-radius: 6px; font: 12px sans-serif; color: #14263a;
+            box-shadow: 0 1px 4px rgba(0,0,0,.2); }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
+  .leaflet-interactive { cursor: pointer; }
+</style>
+</head>
+<body>
+<div id="m"></div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+// Minimal Streamlit component protocol: ready -> receive "render" args -> send clicked city back as the value.
+const send = (type, data) => window.parent.postMessage(Object.assign({isStreamlitMessage: true, type}, data), "*");
+let map = null, layer = null, legend = null, seq = 0;
+
+function render(args) {
+  const H = args.height || 420;
+  document.getElementById("m").style.height = H + "px";
+  if (!map) {
+    map = L.map("m");
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+      {attribution: "&copy; OpenStreetMap contributors", maxZoom: 12}).addTo(map);
+    const pts = args.cities.map(r => [r.lat, r.lon]);
+    if (pts.length) map.fitBounds(pts, {padding: [40, 40]}); else map.setView([22.5, 79], 5);
+  }
+  if (!legend) {
+    legend = L.control({position: "bottomright"});
+    legend.onAdd = () => {
+      const d = L.DomUtil.create("div", "legend");
+      d.innerHTML = ["High", "Medium", "Low"].map(k =>
+        `<div><i style="background:${args.colors[k]}"></i>${k} confidence</div>`).join("") +
+        '<div style="margin-top:4px;color:#5b6b7c">Click a city</div>';
+      return d;
+    };
+    legend.addTo(map);
+  }
+  if (layer) layer.remove();
+  layer = L.layerGroup().addTo(map);
+  for (const r of args.cities) {
+    const sel = r.city === args.selected;
+    const mk = L.circleMarker([r.lat, r.lon], {
+      radius: sel ? 15 : 11, color: sel ? "#0b2540" : "#ffffff", weight: sel ? 3 : 2,
+      fillColor: args.colors[r.level], fillOpacity: 0.95});
+    mk.bindTooltip(`<b>${r.city}</b><br>${r.confidence}% confidence (${r.level})${r.obs}`);
+    mk.on("click", () => send("streamlit:setComponentValue",
+      {value: {city: r.city, id: (++seq) + ":" + Date.now()}, dataType: "json"}));
+    mk.addTo(layer);
+  }
+  send("streamlit:setFrameHeight", {height: H + 2});
+}
+
+window.addEventListener("message", e => {
+  if (e.data && e.data.type === "streamlit:render") render(e.data.args);
+});
+send("streamlit:componentReady", {apiVersion: 1});
+</script>
+</body>
+</html>
