@@ -21,6 +21,8 @@ NAVY, SLATE, GRID, ACCENT = "#0b2540", "#5b6b7c", "#e8edf2", "#2563a8"
 LEVEL_COL = {"High": "#2e8b6e", "Medium": "#d6a02a", "Low": "#c0443c"}
 C_TRAIN, C_VAL = ACCENT, "#e07b39"
 CURVES = core.BASE / "reports" / "curves.json"
+METRICS = core.BASE / "reports" / "test_metrics.json"
+COMPARISON = core.BASE / "reports" / "ensemble_comparison.csv"
 MAP_H = 420          # map and table share this height
 FIG_MARGINS = dict(left=0.14, right=0.97, top=0.88, bottom=0.2)   # same margins for every grid chart
 _MAP = components.declare_component("city_map", path=str(core.BASE / "map_component"))   # map_component/ frontend; returns {id, city} on click
@@ -38,13 +40,13 @@ CSS = """
 .block-container { padding-top: 4.6rem; max-width: 1280px; }
 #MainMenu, footer { visibility: hidden; }
 .hdr { display: flex; justify-content: space-between; align-items: flex-end; gap: 1rem;
-       border-bottom: 1px solid #dde3ea; padding-bottom: .9rem; margin-bottom: 1.1rem; }
+    border-bottom: 1px solid #dde3ea; padding-bottom: .9rem; margin-bottom: 1.1rem; }
 .hdr h1 { font-size: 1.55rem; font-weight: 700; color: inherit; margin: 0; padding: 0; letter-spacing: -.01em; }
 .hdr p { color: #5b6b7c; margin: .25rem 0 0; font-size: .92rem; }
 .chip { background: #eaf0f7; color: #2563a8; border-radius: 999px; padding: .3rem .85rem;
         font-size: .8rem; font-weight: 600; white-space: nowrap; }
 .kpi { background: rgba(127,127,127,.09); border: 1px solid rgba(127,127,127,.28); border-radius: 10px;
-       padding: .8rem 1rem; margin-bottom: .5rem; min-height: 6.4rem; box-sizing: border-box; }
+    padding: .8rem 1rem; margin-bottom: .5rem; min-height: 6.4rem; box-sizing: border-box; }
 .kpi-l { font-size: .72rem; text-transform: uppercase; letter-spacing: .05em; font-weight: 600; opacity: .65; }
 .kpi-v { font-size: 1.55rem; font-weight: 700; line-height: 1.35; }
 .kpi-s { font-size: .8rem; opacity: .65; }
@@ -52,9 +54,9 @@ h2, h3, h4 { font-weight: 600; letter-spacing: -.01em; }
 button[data-baseweb="tab"] { font-weight: 600; }
 section[data-testid="stSidebar"] { border-right: 1px solid #e1e7ee; }
 .sec { font-size: .76rem; text-transform: uppercase; letter-spacing: .07em; color: #5b6b7c;
-       font-weight: 600; margin: 1.3rem 0 .45rem; }
+    font-weight: 600; margin: 1.3rem 0 .45rem; }
 .badge { display: inline-block; padding: .14rem .65rem; border-radius: 999px; color: #fff;
-         font-size: .78rem; font-weight: 600; }
+        font-size: .78rem; font-weight: 600; }
 .note { color: #5b6b7c; font-size: .85rem; }
 </style>
 """
@@ -91,7 +93,7 @@ def badge(level):
 def kpi(col, label, value, sub=""):
     sub_html = f'<div class="kpi-s">{sub or "&nbsp;"}</div>'
     col.markdown(f'<div class="kpi"><div class="kpi-l">{label}</div><div class="kpi-v">{value}</div>{sub_html}</div>',
-                 unsafe_allow_html=True)
+                unsafe_allow_html=True)
 
 
 def show_fig(fig, dpi=120):
@@ -140,7 +142,7 @@ def forecast_tab(D, day, dates):
         d = next((x for x in c["days"] if x["day"] == day), None)
         if d:
             rows.append(dict(city=c["city"], lat=c["lat"], lon=c["lon"], confidence=d["confidence"],
-                             bust_prob=d["bust_prob"], level=d["level"], actual=d.get("actual")))
+                            bust_prob=d["bust_prob"], level=d["level"], actual=d.get("actual")))
     if not rows:
         st.info("No data for this day.")
         return
@@ -160,7 +162,7 @@ def forecast_tab(D, day, dates):
         m = df[["city", "lat", "lon", "confidence", "level"]].copy()
         m["obs"] = ""   # key the map component may read
         click = _MAP(cities=m.to_dict("records"), colors=LEVEL_COL, selected=st.session_state["city"],
-                     height=MAP_H, key="city_map", default=None)
+                    height=MAP_H, key="city_map", default=None)
         # the component repeats its last value; compare ids to spot a new click
         if click and click.get("id") != st.session_state.get("map_click_id"):
             st.session_state["map_click_id"] = click["id"]
@@ -239,11 +241,11 @@ def learning_note(c, meta=None):
     r_tr, r_va = (meta or {}).get("learning_train_rate"), (meta or {}).get("learning_val_rate")
     if gap < -0.03:
         why = (f" The validation window has a higher bust rate ({r_va:.0%} vs {r_tr:.0%}), and PR-AUC rises with the "
-               "base rate, so compare the curve shapes, not the levels.") if r_tr and r_va else \
-              " The validation runs come later in time and can be easier or have a higher bust rate, so compare the curve shapes, not the levels."
+            "base rate, so compare the curve shapes, not the levels.") if r_tr and r_va else \
+            " The validation runs come later in time and can be easier or have a higher bust rate, so compare the curve shapes, not the levels."
         verdict = ("Validation scores above training because of a shift between the early and late runs, not because of "
-                   "a bug." + why + (" The validation curve is still rising, so more data would help." if slope > 0.005
-                                     else " The validation curve has levelled off."))
+                "a bug." + why + (" The validation curve is still rising, so more data would help." if slope > 0.005
+                                    else " The validation curve has levelled off."))
     elif va < 0.5 and gap < 0.1:
         verdict = "High bias: both curves are low and close, so the model is too simple for this signal."
     elif gap > 0.15 and slope > 0.005:
@@ -284,7 +286,42 @@ def chart_grid(items, make_axes, note):
                 st.caption(note(c))
 
 
+def evaluation_section():
+    """Test metrics (test_metrics.json) and model comparison (ensemble_comparison.csv), both written by train.py."""
+    section("Test-set evaluation")
+    if not METRICS.exists():
+        st.info("No test metrics yet. Run `python train.py` to generate reports/test_metrics.json.")
+    else:
+        t = json.loads(METRICS.read_text())
+        k = st.columns(4)
+        kpi(k[0], "ROC-AUC", f"{t['roc_auc']:.3f}", f"lead-day baseline {t['roc_auc_lead_day_baseline']:.3f}")
+        kpi(k[1], "PR-AUC", f"{t['pr_auc']:.3f}", f"no skill {t['base_rate_test']:.3f}")
+        kpi(k[2], "Brier score", f"{t['brier']:.3f}", f"lead-day baseline {t['brier_lead_day_baseline']:.3f}")
+        kpi(k[3], "F1", f"{t['f1']:.3f}", f"threshold {t['threshold']:.2f}")
+        k = st.columns(4)
+        kpi(k[0], "Precision", f"{t['precision']:.3f}", "share of alarms that were busts")
+        kpi(k[1], "Recall", f"{t['recall']:.3f}", "share of busts caught")
+        kpi(k[2], "Accuracy", f"{t['accuracy']:.3f}")
+        kpi(k[3], "Test bust rate", f"{t['base_rate_test']:.1%}")
+        (tn, fp), (fn, tp) = t["confusion_matrix"]   # sklearn layout: rows = actual, columns = predicted
+        cm = pd.DataFrame([[f"{tn:,}", f"{fp:,}"], [f"{fn:,}", f"{tp:,}"]],
+                        index=["Actual: no bust", "Actual: bust"], columns=["Predicted: no bust", "Predicted: bust"])
+        st.caption(f"Deployed model: {t['model']}. Threshold chosen on the validation runs; scores on the held-out test runs.")
+        st.dataframe(cm)
+
+    section("Model comparison")
+    if not COMPARISON.exists():
+        st.info("No model comparison yet. Run `python train.py` to generate reports/ensemble_comparison.csv.")
+    else:
+        cmp = pd.read_csv(COMPARISON).rename(columns={"model": "Model", "roc_auc": "ROC-AUC", "pr_auc": "PR-AUC", "brier": "Brier"})
+        st.dataframe(cmp, hide_index=True, column_config={c: st.column_config.NumberColumn(c, format="%.3f")
+                                                        for c in ("ROC-AUC", "PR-AUC", "Brier")})
+        st.caption("Cross-validated on a training subsample with time-ordered folds. Higher ROC-AUC / PR-AUC and lower Brier are better.")
+    st.divider()
+
+
 def diagnostics_tab():
+    evaluation_section()
     C = curves()
     if C is None:
         st.info("No curves yet. Run `python curves.py` to generate reports/curves.json.")
@@ -300,13 +337,13 @@ def diagnostics_tab():
     kpi(k[2], "CV folds", f"{m['folds']}")
     kpi(k[3], "No-skill PR-AUC", f"{m['positive_rate']:.2f}")
     st.caption("Learning curves: train on random subsets of the earliest forecast runs, validate on the latest runs "
-               f"({m.get('gap_runs', 10)}-run gap), band = std over 3 random subsets. "
-               f"Validation curves: {m['folds']}-fold {m['cv']}, band = std over folds.")
+            f"({m.get('gap_runs', 10)}-run gap), band = std over 3 random subsets. "
+            f"Validation curves: {m['folds']}-fold {m['cv']}, band = std over folds.")
 
     section("Learning curves")
     L = C["learning"]
     chart_grid(L, lambda ax, c, yl: draw(ax, c["sizes"], c, "training rows", c["model"], ylim=yl),
-               lambda c: learning_note(c, m))
+            lambda c: learning_note(c, m))
     fig, ax = plt.subplots(figsize=(8, 3.4))
     for c in L:
         ax.plot(c["sizes"], c["val"]["mean"], "o-", label=c["model"], lw=2, ms=4)
@@ -316,9 +353,9 @@ def diagnostics_tab():
 
     section("Validation curves")
     chart_grid(C["validation"],
-               lambda ax, c, yl: draw(ax, np.arange(len(c["values"])), c, c["param"], c["title"],
-                                      ticks=[str(v) for v in c["values"]], ylim=yl),
-               validation_note)
+            lambda ax, c, yl: draw(ax, np.arange(len(c["values"])), c, c["param"], c["title"],
+                                    ticks=[str(v) for v in c["values"]], ylim=yl),
+            validation_note)
 
 
 def main():
@@ -340,12 +377,12 @@ def main():
     if D:
         dates = {x["day"]: x["date"] for c in D["cities"] for x in c["days"]}
         day = st.sidebar.select_slider("Day", options=sorted(dates), value=0 if 0 in dates else min(dates),
-                                       format_func=lambda d: day_label(d, dates))
+                                    format_func=lambda d: day_label(d, dates))
         st.sidebar.caption("Day 0 is today: the date of the latest forecast run. Positive days are the forecast ahead.")
         trained_h = bundle().get("horizon_hours")
         if source == "Live forecast" and trained_h and trained_h < core.LIVE_DAYS * 24:
             st.sidebar.warning(f"The model was trained on Day 0 to +{(trained_h - 1) // 24} only. Later live days reuse "
-                               "the last trained day's statistics. Re-download 264 h runs and retrain to learn them.")
+                            "the last trained day's statistics. Re-download 264 h runs and retrain to learn them.")
         st.sidebar.download_button("Download JSON", json.dumps(D, indent=1), "confidence.json", "application/json")
 
     tab_f, tab_d = st.tabs(["Forecast confidence", "Model diagnostics"])

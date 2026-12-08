@@ -1,7 +1,3 @@
-"""Learning and validation curves, written to reports/curves.json for the dashboard.
-Run by train.py, or alone: python curves.py [learning|validation]  (about 15 min on 1 CPU).
-Runs at import time (no main guard), so call it as a script.
-"""
 import json
 import sys
 import time
@@ -17,11 +13,11 @@ from models import SEED, gb, lr, rf, stack
 warnings.filterwarnings("ignore")
 OUT = MODEL.parent.parent / "reports" / "curves.json"
 OUT.parent.mkdir(parents=True, exist_ok=True)
-N_ROWS, SCORING = 15000, "average_precision"   # reduced for speed
+N_ROWS, SCORING = 16000, "average_precision"   
 
-df, _ = build_dataset()
+df, _ = build_dataset()   #building a small dataset for temporary models
 tr = df[df.split == "train"]
-N_ROWS = min(N_ROWS, len(tr))   # small data sets: use every training row
+N_ROWS = min(N_ROWS, len(tr))   
 S = tr.sample(N_ROWS, random_state=SEED).sort_values("run_time")
 X, y = S[FEATURES], S.bust.values
 GAP = gap_runs(df)
@@ -29,25 +25,24 @@ cv = list(run_block_splits(S.run_time.values, n_splits=3, gap_runs=GAP))
 
 LEARNING = [("Logistic Regression", lr), ("Bagging (Random Forest)", rf),
             ("Boosting (Gradient)", gb), ("Stacking ensemble (RF+GB+LR)", stack)]
-# Grids skip the slowest settings (800 trees, depth 8, leaf size 1, 200 trees).
-# (title, model, factory, pipeline param, values, note)
-VALIDATION = [
+
+VALIDATION = [  #throwing multiple hyperparameters, lads and lassies this is hyperparameter tuning 
     ("Gradient Boosting: tree depth", "Boosting (Gradient)", gb, "clf__max_depth", [1, 2, 3, 4, 6],
-     "Deeper trees = more complex model"),
+    "Deeper trees = more complex model"),
     ("Gradient Boosting: number of trees", "Boosting (Gradient)", gb, "clf__n_estimators",
-     [25, 50, 100, 200, 400], "More boosting rounds = more complex model"),
+    [25, 50, 100, 200, 400], "More boosting rounds = more complex model"),
     ("Gradient Boosting: learning rate", "Boosting (Gradient)", gb, "clf__learning_rate",
-     [0.005, 0.02, 0.05, 0.1, 0.3, 1.0], "Larger steps = fits faster, overfits sooner"),
+    [0.005, 0.02, 0.05, 0.1, 0.3, 1.0], "Larger steps = fits faster, overfits sooner"),
     ("Random Forest: minimum leaf size", "Bagging (Random Forest)", rf, "clf__min_samples_leaf",
-     [3, 10, 20, 50, 150], "Smaller leaves = more complex model"),
+    [3, 10, 20, 50, 150], "Smaller leaves = more complex model"),
     ("Random Forest: number of trees", "Bagging (Random Forest)", rf, "clf__n_estimators",
-     [5, 10, 25, 50, 100], "More trees = lower variance, plateau expected"),
+    [5, 10, 25, 50, 100], "More trees = lower variance, plateau expected"),
     ("Logistic Regression: C (inverse regularisation)", "Logistic Regression", lr, "clf__C",
-     [0.0001, 0.001, 0.01, 0.1, 1, 10], "Larger C = weaker regularisation"),
+    [0.0001, 0.001, 0.01, 0.1, 1, 10], "Larger C = weaker regularisation"),
 ]
 
 
-def pack(a):
+def pack(a):  #summarizes raw scores into average performance and variablity
     return dict(mean=[float(v) for v in np.nanmean(a, 1)], std=[float(v) for v in np.nanstd(a, 1)])
 
 
@@ -57,11 +52,11 @@ POOL_RATE = float(y[np.isin(S.run_time.values, _runs[:len(_runs) - _nv - GAP])].
 VAL_RATE = float(y[np.isin(S.run_time.values, _runs[-_nv:])].mean())                     # learning-curve validation window
 
 PARTS = sys.argv[1:] or ["learning", "validation"]
-result = dict(meta=dict(rows=N_ROWS, folds=len(cv), metric="PR-AUC",
+result = dict(meta=dict(rows=N_ROWS, folds=len(cv), metric="PR-AUC", # saving the info to reports
                         cv=f"expanding window over forecast runs, {GAP}-run gap", gap_runs=GAP,
                         positive_rate=float(y.mean()), learning_train_rate=POOL_RATE,
                         learning_val_rate=VAL_RATE), learning=[], validation=[])
-if OUT.exists():                       # keep the part that is not being recomputed
+if OUT.exists():                       
     old = json.loads(OUT.read_text())
     result["learning"], result["validation"] = old.get("learning", []), old.get("validation", [])
 t0 = time.time()
@@ -103,7 +98,7 @@ for title, name, make, param, values, note in VALIDATION:
     a, b = validation_curve(make_pipeline(make()), X, y, param_name=param, param_range=values,
                             cv=cv, scoring=SCORING, n_jobs=1 if make is rf else len(cv))
     result["validation"].append(dict(title=title, model=name, param=param.split("__", 1)[1],
-                                     values=values, note=note, train=pack(a), val=pack(b)))
+                                    values=values, note=note, train=pack(a), val=pack(b)))
     print(f"validation curve {title:48s} {time.time() - t0:5.0f}s", flush=True)
     json.dump(result, open(OUT, "w"))
 print("saved", OUT)

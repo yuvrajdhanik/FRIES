@@ -1,6 +1,4 @@
-"""Model factories shared by train.py and curves.py."""
-from sklearn.ensemble import (AdaBoostClassifier, GradientBoostingClassifier,
-                              RandomForestClassifier, StackingClassifier)
+from sklearn.ensemble import (AdaBoostClassifier, GradientBoostingClassifier,RandomForestClassifier, StackingClassifier)
 from sklearn.linear_model import LogisticRegression
 from sklearn.model_selection import KFold
 
@@ -24,4 +22,4 @@ def stack():
 # keys are display names (curves.py matches on them)
 STACK_NAME = "Stacking ensemble (RF+GB+LR)"
 CANDIDATES = {"Bagging (Random Forest)": rf, "Boosting (AdaBoost)": ada,
-              "Boosting (Gradient)": gb, STACK_NAME: stack}
+            "Boosting (Gradient)": gb, STACK_NAME: stack}
